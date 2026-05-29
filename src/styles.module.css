@@ -1,0 +1,119 @@
+/* Core edit-mode styles — works standalone (plain CSS) and with Tailwind (@apply). */
+/* Import in your app: import 'content-editor-next/dist/styles.css'               */
+
+.editableWrapper {
+  position: relative;
+  display: inline-block;
+  /* @apply relative inline-block; */
+}
+
+.editableInput {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  border: 2px solid #3b82f6;
+  border-radius: 2px;
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.97);
+  font-size: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  color: inherit;
+  outline: none;
+  overflow-y: auto;
+  cursor: text;
+  box-sizing: border-box;
+  /* @apply absolute inset-0 z-50 border-2 border-blue-500 rounded bg-white/95 text-inherit outline-none overflow-y-auto cursor-text; */
+}
+
+.editableBadge {
+  position: absolute;
+  top: -20px;
+  right: 0;
+  z-index: 50;
+  background: #3b82f6;
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+  /* @apply absolute -top-5 right-0 z-50 bg-blue-500 text-white text-[10px] px-1.5 py-0.5 rounded pointer-events-none whitespace-nowrap; */
+}
+
+.editableOverlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(59, 130, 246, 0.06);
+  pointer-events: none;
+  z-index: 38;
+  /* @apply absolute inset-0 bg-blue-500/5 pointer-events-none; */
+}
+
+.editableBorder {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #3b82f6;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 40;
+  /* @apply absolute inset-0 border-2 border-blue-500 rounded pointer-events-none; */
+}
+
+/* ─── Panel ──────────────────────────────────────────────────────────── */
+
+.panelContainer {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14);
+  padding: 16px;
+  width: 300px;
+  max-height: 80vh;
+  overflow-y: auto;
+  z-index: 9999;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  /* @apply fixed bottom-4 right-4 bg-white border border-gray-200 rounded-xl shadow-2xl p-4 w-[300px] max-h-[80vh] overflow-y-auto z-[9999]; */
+}
+
+.panelButton {
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  border: none;
+  cursor: pointer;
+  color: #fff;
+  /* @apply px-3.5 py-2 rounded-md font-semibold text-[13px] border-0 cursor-pointer text-white; */
+}
+
+.panelButtonActive {
+  background: #3b82f6;
+  /* @apply bg-blue-500 hover:bg-blue-600; */
+}
+
+.panelButtonActive:hover {
+  background: #2563eb;
+}
+
+.panelButtonDanger {
+  background: #ef4444;
+  /* @apply bg-red-500 hover:bg-red-600; */
+}
+
+.panelButtonDanger:hover {
+  background: #dc2626;
+}
+
+.panelButtonDisabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+  opacity: 0.6;
+  /* @apply bg-gray-400 cursor-not-allowed opacity-60; */
+}
