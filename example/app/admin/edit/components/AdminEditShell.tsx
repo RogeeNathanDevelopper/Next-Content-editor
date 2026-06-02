@@ -8,6 +8,8 @@ import { AdminPanel } from "./AdminPanel";
 
 const EDIT_CONFIG: EditableConfig = {
   tags: ["h1", "h2", "h3", "p", "button"],
+  requireExplicitId:true
+  
 };
 
 // Public paths that have a corresponding admin edit route.

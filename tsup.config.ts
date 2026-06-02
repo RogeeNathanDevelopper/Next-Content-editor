@@ -1,7 +1,11 @@
 import { defineConfig } from "tsup";
 
 export default defineConfig({
-  entry: ["src/index.ts"],
+  entry: {
+    index: "src/index.ts",
+    "server/index": "src/server/index.ts",
+    cli: "src/cli/index.ts",
+  },
   format: ["cjs", "esm"],
   dts: true,
   splitting: false,
@@ -17,5 +21,7 @@ export default defineConfig({
     "class-variance-authority",
     "clsx",
     "tailwind-merge",
+    "isomorphic-dompurify",
+    "pg",
   ],
 });

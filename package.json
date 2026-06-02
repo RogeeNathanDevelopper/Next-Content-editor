@@ -19,7 +19,15 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.mjs",
+      "require": "./dist/server/index.js"
     }
+  },
+  "bin": {
+    "content-editor-next": "./dist/cli.js"
   },
   "files": [
     "dist"
@@ -32,12 +40,23 @@
   },
   "peerDependencies": {
     "next": ">=13.0.0",
+    "pg": ">=8.0.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0"
   },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@types/node": "^25.9.1",
+    "@types/pg": "^8.20.0",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
+    "next": "^16.2.7",
+    "pg": "^8.21.0",
+    "puppeteer-core": "^25.1.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
     "tsup": "^8.0.0",
@@ -48,6 +67,7 @@
     "@radix-ui/react-popover": "^1.1.15",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "isomorphic-dompurify": "^3.15.0",
     "tailwind-merge": "^3.6.0"
   }
 }

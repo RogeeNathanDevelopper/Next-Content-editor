@@ -6,6 +6,7 @@ import type { EditableWrapperProps } from "../types";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { EditDialog } from "./EditDialog";
+import { sanitizeHtml } from "../lib/sanitize";
 
 function extractItems(children: React.ReactNode): string[] {
   if (!React.isValidElement(children)) return [];
@@ -21,7 +22,8 @@ function extractItems(children: React.ReactNode): string[] {
 }
 
 export function ListWidget({ id, children, originalText }: EditableWrapperProps) {
-  const { changes, updateContent, removeChange } = useEditable();
+  const { changes, updateContent, removeChange, config } = useEditable();
+  const sanitize = config.sanitize ?? sanitizeHtml;
   const [open, setOpen] = useState(false);
 
   if (!React.isValidElement(children)) return <>{children}</>;
@@ -50,7 +52,7 @@ export function ListWidget({ id, children, originalText }: EditableWrapperProps)
           "data-editable-widget": "list",
           onClick: () => setOpen(true),
         },
-        ...items.map((item, i) => <li key={i} dangerouslySetInnerHTML={{ __html: item }} />)
+        ...items.map((item, i) => <li key={i} dangerouslySetInnerHTML={{ __html: sanitize(item) }} />)
       )}
 
       <EditDialog

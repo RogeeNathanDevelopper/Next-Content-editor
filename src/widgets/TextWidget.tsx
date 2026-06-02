@@ -5,6 +5,7 @@ import { useEditable } from "../hooks";
 import type { EditableWrapperProps } from "../types";
 import { BlockFormatBar } from "./BlockFormatBar";
 import { styleKey, parseBlockStyle, blockStyleToInline } from "./blockStyle";
+import { sanitizeHtml } from "../lib/sanitize";
 
 interface TextWidgetProps extends EditableWrapperProps {
   showToolbar?: boolean;
@@ -17,7 +18,8 @@ function rgbToHex(rgb: string): string {
 }
 
 export function TextWidget({ id, children, originalText, showToolbar }: TextWidgetProps) {
-  const { changes, updateContent } = useEditable();
+  const { changes, updateContent, config } = useEditable();
+  const sanitize = config.sanitize ?? sanitizeHtml;
   const [isEditing, setIsEditing] = useState(false);
   const [editStartValue, setEditStartValue] = useState("");
   const [bar, setBar] = useState<{ top: number; left: number; fontSize: string; color: string } | null>(null);
@@ -42,13 +44,14 @@ export function TextWidget({ id, children, originalText, showToolbar }: TextWidg
 
   const commitEdit = useCallback(() => {
     const el = editRef.current;
-    const newValue = el ? el.innerHTML : currentValue;
+    // Sanitize before persisting: contentEditable HTML is untrusted input.
+    const newValue = el ? sanitize(el.innerHTML) : currentValue;
     if (newValue !== originalText || changes.has(id)) {
       updateContent(id, originalText, newValue);
     }
     setIsEditing(false);
     setBar(null);
-  }, [id, originalText, currentValue, changes, updateContent]);
+  }, [id, originalText, currentValue, changes, updateContent, sanitize]);
 
   const startEdit = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
@@ -134,6 +137,6 @@ export function TextWidget({ id, children, originalText, showToolbar }: TextWidg
     "data-editable-widget": "text",
     onClick: startEdit,
     style: { ...(childProps.style as React.CSSProperties | undefined), ...blockOverride, cursor: "text" },
-    dangerouslySetInnerHTML: { __html: currentValue },
+    dangerouslySetInnerHTML: { __html: sanitize(currentValue) },
   });
 }
