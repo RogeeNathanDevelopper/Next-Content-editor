@@ -6,6 +6,7 @@ import { Button, Input, Label, Card } from "content-editor-next";
 // Login mot de passe → POST /api/edit/login. En cas de succès, on recharge :
 // le serveur voit alors la session et rend l'éditeur.
 export function LoginForm() {
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -17,7 +18,7 @@ export function LoginForm() {
     const res = await fetch("/api/edit/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ username, password }),
     });
     if (res.ok) {
       window.location.href = "/demo"; // session ouverte → vue d'édition
@@ -38,8 +39,12 @@ export function LoginForm() {
       </p>
       <form onSubmit={onSubmit} className="mt-4 space-y-3">
         <div className="space-y-1.5">
+          <Label htmlFor="user">Identifiant</Label>
+          <Input id="user" type="text" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
+        </div>
+        <div className="space-y-1.5">
           <Label htmlFor="pw">Mot de passe</Label>
-          <Input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+          <Input id="pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <Button type="submit" className="w-full" disabled={loading}>

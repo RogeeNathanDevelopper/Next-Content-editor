@@ -4,7 +4,9 @@
       "Read(//c/Users/PC-NATHAN/Documents/Perso/**)",
       "Bash(dir -Force ContentEditorNext)",
       "Bash(npx next *)",
-      "Bash(Remove-Item -Recurse -Force .next -ErrorAction SilentlyContinue)"
+      "Bash(Remove-Item -Recurse -Force .next -ErrorAction SilentlyContinue)",
+      "PowerShell(npm run build)",
+      "PowerShell(npx tsc --noEmit -p example/tsconfig.json 2>&1)"
     ]
   }
 }

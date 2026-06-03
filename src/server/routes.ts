@@ -1,6 +1,15 @@
+import { timingSafeEqual } from "node:crypto";
 import type { ChangeRecord } from "../types";
 import type { ResolvedEditorConfig } from "./config";
 import { verifyPassword } from "./crypto";
+
+// Comparaison de chaînes à temps constant (anti-énumération d'identifiant).
+function constantTimeEqual(a: string, b: string): boolean {
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  if (ab.length !== bb.length) return false;
+  return timingSafeEqual(ab, bb);
+}
 import { verifyMagicToken } from "./magicLink";
 import { checkRateLimit, clientKey, resetRateLimit } from "./rateLimit";
 import {
@@ -109,14 +118,25 @@ export function createEditRouteHandlers(config: ResolvedEditorConfig) {
         });
       }
 
-      const { password } = (await req.json().catch(() => ({}))) as { password?: string };
-      if (!password || !verifyPassword(password, config.auth.passwordHash)) {
+      const { username, password } = (await req.json().catch(() => ({}))) as {
+        username?: string;
+        password?: string;
+      };
+
+      // Identifiant exigé seulement s'il est configuré (compat ascendante).
+      const userOk =
+        !config.auth.username ||
+        (!!username && constantTimeEqual(username, config.auth.username));
+      const passOk = !!password && verifyPassword(password, config.auth.passwordHash);
+      // On vérifie toujours les deux (pas de court-circuit) et on renvoie une
+      // erreur générique : pas de distinction identifiant/mot de passe.
+      if (!userOk || !passOk) {
         return json({ error: "Identifiants invalides" }, 401);
       }
       resetRateLimit(clientKey(req));
 
-      // Mot de passe OK → session d'édition. Le gate est consommé (effacé).
-      const sub = gateSub ?? "owner";
+      // OK → session d'édition. Le gate est consommé (effacé).
+      const sub = config.auth.username ?? gateSub ?? "owner";
       const via = gateSub ? "magic-link" : "password";
       const session = createSessionToken(config, sub, via);
       return new Response(JSON.stringify({ ok: true }), {

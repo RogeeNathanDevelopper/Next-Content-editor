@@ -5,6 +5,7 @@ import { defineEditorConfig } from "content-editor-next/server";
 const editorConfig = defineEditorConfig({
   secret: process.env.EDIT_SECRET ?? "dev-fallback-secret-please-run-init-32chars",
   auth: {
+    username: process.env.EDIT_USERNAME,
     passwordHash: process.env.EDIT_PASSWORD_HASH,
     magicLink: { ttl: "15m" },
     rateLimit: { maxAttempts: 5, window: "10m" },

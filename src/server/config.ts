@@ -22,6 +22,11 @@ export interface RateLimitConfig {
 }
 
 export interface AuthConfig {
+  /**
+   * Identifiant attendu sur l'écran de connexion. Si défini, le login exige
+   * `username` + `password`. Absent = connexion par mot de passe seul (compat).
+   */
+  username?: string;
   /** Hash scrypt du mot de passe (généré par `content-editor-next init`). */
   passwordHash?: string;
   /** Lien magique signé. Absent = désactivé. */

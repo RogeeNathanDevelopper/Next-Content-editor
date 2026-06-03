@@ -5,12 +5,17 @@ const config: Config = {
   content: [
     "./app/**/*.{ts,tsx}",
     "./components/**/*.{ts,tsx}",
-    // Scan the package source so Tailwind generates the classes its widgets use
+    // Scan the package source so Tailwind generates the classes its widgets use.
+    // Couvre aussi src/lib/safelist.ts (CEN_SAFELIST) : tous les littéraux des
+    // classes que l'éditeur génère dynamiquement (text-*/bg-* de la palette,
+    // tailles, arrondis, flags) y sont présents → générés en prod.
     "../src/**/*.{ts,tsx}",
   ],
-  // Inline-format classes are injected into saved HTML at runtime, so they must
-  // be generated even though they never appear statically in scanned files.
-  safelist: ["font-bold", "italic", "underline", "line-through"],
+  // NB consommateur npm (qui ne scanne pas le source de la lib) : ajouter plutôt
+  //   import { CEN_SAFELIST } from "content-editor-next";
+  //   safelist: [...CEN_SAFELIST]
+  // Ici le scan ../src couvre déjà tout ; on garde line-through (non couvert).
+  safelist: ["line-through"],
   theme: {
     extend: {
       colors: {

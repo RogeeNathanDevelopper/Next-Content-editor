@@ -25,10 +25,12 @@ function initCommand(): void {
   console.log(line);
   console.log("\n1. Ajoute ces variables à ton .env (NE PAS committer) :\n");
   console.log(`EDIT_SECRET=${secret}`);
+  console.log(`EDIT_USERNAME=admin`);
   console.log(`EDIT_PASSWORD_HASH=${passwordHash}`);
-  console.log("\n2. Mot de passe d'édition (affiché UNE SEULE FOIS) :\n");
-  console.log(`    ${password}\n`);
-  console.log("   → transmets-le au propriétaire du site par un canal sûr");
+  console.log("\n2. Identifiants d'édition (mot de passe affiché UNE SEULE FOIS) :\n");
+  console.log(`    identifiant : admin   (modifiable via EDIT_USERNAME)`);
+  console.log(`    mot de passe : ${password}\n`);
+  console.log("   → transmets-les au propriétaire du site par un canal sûr");
   console.log("     (ou via un lien magique signEditLink). Le hash seul est stocké.");
   console.log(`\n${line}\n`);
 }

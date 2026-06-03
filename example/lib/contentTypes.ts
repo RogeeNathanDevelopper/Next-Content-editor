@@ -1,31 +1,14 @@
 // Pure, client-safe types & helpers (NO fs imports).
 // Safe to import from both Client and Server Components.
 import type React from "react";
+// twMerge directement (util pur, server-safe) — surtout PAS `cn` depuis le
+// barrel "use client" de la lib, qui deviendrait une référence client et ne
+// pourrait pas s'exécuter au rendu serveur.
+import { twMerge } from "tailwind-merge";
 
 export type ContentMap = Record<string, string>;
 
-export interface ImageMeta {
-  src: string;
-  alt?: string;
-  title?: string;
-}
-
-export function parseImageValue(raw: string, fallbackSrc = ""): ImageMeta {
-  if (!raw) return { src: fallbackSrc };
-  try {
-    const obj = JSON.parse(raw);
-    if (obj && typeof obj === "object" && typeof obj.src === "string") {
-      return { src: obj.src, alt: obj.alt, title: obj.title };
-    }
-  } catch {
-    /* not JSON — treat as plain src */
-  }
-  return { src: raw };
-}
-
-// Parse the per-block style override (font-size / color) for a top-level block.
-// Inline override: only color/background. font-size is applied via responsive
-// CSS (see buildContentStyleSheet) so it can scale per breakpoint.
+// Override de style inline d'un bloc (styleMode "css") : color/background/etc.
 export function blockStyleFor(content: ContentMap, id: string): React.CSSProperties {
   const raw = content[`style:${id}`];
   if (!raw) return {};
@@ -44,63 +27,49 @@ export function blockStyleFor(content: ContentMap, id: string): React.CSSPropert
   }
 }
 
+// Tailwind class override (styleMode "tailwind") : on ré-applique les classes
+// éditées (taille/couleur/fond/arrondi) stockées dans `style:<id>`. Les pages
+// CSS n'ont jamais ces champs → renvoie "" et ne perturbe rien.
+function tailwindClassesFor(content: ContentMap, id: string): string {
+  const raw = content[`style:${id}`];
+  if (!raw) return "";
+  try {
+    const s = JSON.parse(raw);
+    return [s.size, s.textColor, s.bg, s.radius].filter(Boolean).join(" ");
+  } catch {
+    return "";
+  }
+}
+
 // Spread onto an editable text element so saved rich-text (bold/italic/links)
 // renders as HTML instead of escaped literal tags. Keeps the literal tag so
 // EditableRoot's wrapTree can still detect & wrap it in edit mode.
-// The block-style override is applied INLINE (merged over `baseStyle`) so it
-// wins predictably without !important. Pass any literal style via `baseStyle`.
-export function richProps(content: ContentMap, id: string, baseStyle?: React.CSSProperties) {
+// - styleMode "css"  : l'override est appliqué INLINE (merge sur `baseStyle`).
+// - styleMode "tailwind" : les classes éditées sont fusionnées (twMerge) avec
+//   `baseClassName` — qui DOIT alors passer par ici (pas sur l'élément) pour que
+//   la classe éditée écrase la classe de base (ex. text-4xl → text-xl).
+export function richProps(
+  content: ContentMap,
+  id: string,
+  baseStyle?: React.CSSProperties,
+  baseClassName?: string
+) {
   const override = blockStyleFor(content, id);
+  const merged = twMerge(`${baseClassName ?? ""} ${tailwindClassesFor(content, id)}`).trim();
   return {
     "data-editable-id": id,
+    ...(merged ? { className: merged } : {}),
     style: { ...baseStyle, ...override },
     dangerouslySetInnerHTML: { __html: content[id] ?? "" },
   };
 }
 
-// Responsive font scaling — must mirror the package (desktop is the source of
-// truth, tablet/mobile derived by ratio).
-const FONT_BREAKPOINTS = [
-  { maxWidth: 1024, ratio: 0.85 }, // tablet
-  { maxWidth: 640, ratio: 0.72 }, // mobile
-];
-
-function responsiveFontCss(id: string, fontSize: string): string {
-  const a = `[data-editable-id="${id}"]`;
-  const sel = `${a}${a}`; // specificity (0,2,0) — beats class-based sizing
-  const base = `${sel}{font-size:${fontSize}}`;
-  const m = fontSize.match(/^([\d.]+)px$/);
-  if (!m) return base;
-  const px = parseFloat(m[1]);
-  const scaled = FONT_BREAKPOINTS.map(
-    ({ maxWidth, ratio }) =>
-      `@media (max-width:${maxWidth}px){${sel}{font-size:${Math.round(px * ratio * 100) / 100}px}}`
-  );
-  return [base, ...scaled].join("\n");
-}
-
-// Published stylesheet:
-// - font-size: responsive (desktop + scaled tablet/mobile) for EVERY block.
-// - color/background: only nested sub-blocks (top-level uses inline via richProps).
-export function buildContentStyleSheet(content: ContentMap): string {
-  const out: string[] = [];
-  for (const [k, raw] of Object.entries(content)) {
-    if (!k.startsWith("style:")) continue;
-    const id = k.slice("style:".length);
-    let style: { fontSize?: string; color?: string; background?: string; borderRadius?: string; bold?: boolean; italic?: boolean; underline?: boolean } = {};
-    try { style = JSON.parse(raw); } catch { continue; }
-    if (style.fontSize) out.push(responsiveFontCss(id, style.fontSize));
-    if (id.includes("__")) {
-      const decls: string[] = [];
-      if (style.color) decls.push(`color:${style.color}`);
-      if (style.background) decls.push(`background:${style.background}`);
-      if (style.borderRadius) decls.push(`border-radius:${style.borderRadius}`);
-      if (style.bold) decls.push(`font-weight:700`);
-      if (style.italic) decls.push(`font-style:italic`);
-      if (style.underline) decls.push(`text-decoration:underline`);
-      if (style.background) decls.push(`padding:0.1em 0.3em`);
-      if (decls.length) out.push(`[data-editable-id="${id}"]{${decls.join(";")}}`);
-    }
-  }
-  return out.join("\n");
+// Lie `content` une seule fois pour ne plus le repasser à chaque appel, et
+// remonte `className` en 2e argument (le cas courant) — fini le `undefined`
+// positionnel. Le style inline reste possible en 3e argument optionnel.
+//   const r = bindRich(content);
+//   <h1 {...r("hero-title", "mt-4 text-4xl font-extrabold")} />
+export function bindRich(content: ContentMap) {
+  return (id: string, baseClassName?: string, baseStyle?: React.CSSProperties) =>
+    richProps(content, id, baseStyle, baseClassName);
 }

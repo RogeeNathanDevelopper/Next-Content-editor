@@ -4,8 +4,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useEditable } from "../hooks";
 import type { EditableWrapperProps } from "../types";
 import { BlockFormatBar } from "./BlockFormatBar";
-import { styleKey, parseBlockStyle, blockStyleToInline } from "./blockStyle";
+import { styleKey, parseBlockStyle, blockStyleToInline, blockStyleToClasses } from "./blockStyle";
 import { sanitizeHtml } from "../lib/sanitize";
+import { cn } from "../lib/utils";
 
 interface TextWidgetProps extends EditableWrapperProps {
   showToolbar?: boolean;
@@ -26,8 +27,13 @@ export function TextWidget({ id, children, originalText, showToolbar }: TextWidg
   const editRef = useRef<HTMLElement>(null);
 
   const currentValue = changes.get(id)?.newValue ?? originalText;
-  // Block-level style override applied INLINE so it wins without !important.
-  const blockOverride = blockStyleToInline(parseBlockStyle(changes.get(styleKey(id))?.newValue));
+  // styleMode "tailwind" : le style est appliqué via des classes utilitaires
+  // fusionnées dans className (twMerge). Sinon (css/both — v1) : style inline,
+  // qui gagne sans !important.
+  const tw = config.styleMode === "tailwind";
+  const blockStyle = parseBlockStyle(changes.get(styleKey(id))?.newValue);
+  const blockOverride = tw ? undefined : blockStyleToInline(blockStyle);
+  const blockClasses = tw ? blockStyleToClasses(blockStyle) : "";
 
   const measure = useCallback(() => {
     const el = editRef.current;
@@ -115,6 +121,7 @@ export function TextWidget({ id, children, originalText, showToolbar }: TextWidg
           ref: editRef,
           contentEditable: true,
           suppressContentEditableWarning: true,
+          className: cn(spreadProps.className as string | undefined, blockClasses),
           style: { ...(childProps.style as React.CSSProperties | undefined), ...blockOverride },
           onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
             if (e.key === "Enter" && !e.shiftKey && tagName !== "p" && tagName !== "div") {
@@ -136,6 +143,7 @@ export function TextWidget({ id, children, originalText, showToolbar }: TextWidg
     "data-editable-id": id,
     "data-editable-widget": "text",
     onClick: startEdit,
+    className: cn(spreadProps.className as string | undefined, blockClasses),
     style: { ...(childProps.style as React.CSSProperties | undefined), ...blockOverride, cursor: "text" },
     dangerouslySetInnerHTML: { __html: sanitize(currentValue) },
   });

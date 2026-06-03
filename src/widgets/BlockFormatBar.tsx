@@ -8,8 +8,23 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Separator } from "../components/ui/separator";
 import { Popover, PopoverTrigger, PopoverContent } from "../components/ui/popover";
-import { styleKey, parseBlockStyle, serializeBlockStyle } from "./blockStyle";
+import {
+  styleKey,
+  parseBlockStyle,
+  serializeBlockStyle,
+  nearestSizeClass,
+  TW_SIZE_SCALE,
+  TW_RADIUS_STEPS,
+  parseRadiusPx,
+  serializeRadiusPx,
+  parseRadiusTw,
+  serializeRadiusTw,
+  type BlockStyle,
+} from "./blockStyle";
 import { createSubBlock, unwrapEditableId } from "./selection";
+import { ColorPicker } from "../components/ColorPicker";
+import { CornerRadius } from "../components/CornerRadius";
+import { tokenToHex } from "../lib/tailwindColors";
 
 const FORMATS = [
   { key: "bold", label: "B", className: "font-bold", title: "Gras" },
@@ -21,6 +36,7 @@ const PRESETS = [
   "#111827", "#ef4444", "#f97316", "#f59e0b",
   "#22c55e", "#10b981", "#06b6d4", "#3b82f6",
   "#6366f1", "#8b5cf6", "#ec4899", "#64748b",
+  "#ffffff",
 ];
 
 interface Props {
@@ -95,7 +111,10 @@ function resolveTarget(parentId: string, fallback: { fontSize: string; color: st
 }
 
 export function BlockFormatBar({ id, top, left, baseFontSize, baseColor }: Props) {
-  const { changes, updateContent, removeChange } = useEditable();
+  const { changes, updateContent, removeChange, config } = useEditable();
+  // styleMode "tailwind" : on édite des classes utilitaires au lieu de CSS brut.
+  // "both" (et l'absence) retombent sur le chemin CSS (combinaison à faire — v1).
+  const tw = config.styleMode === "tailwind";
   const [target, setTarget] = useState<Target>({
     id, isSub: false, baseFontSize, baseColor, baseBackground: "#ffffff",
     isButton: false, hasSelection: false, el: null,
@@ -131,10 +150,22 @@ export function BlockFormatBar({ id, top, left, baseFontSize, baseColor }: Props
   const background = style.background ?? target.baseBackground;
   const radius = style.borderRadius ?? "";
   const isStyled = changes.has(styleKey(tId));
-  const RADII = ["0px", "6px", "12px", "9999px"];
   const sizePx = parseInt(fontSize, 10) || 16;
 
-  const setStyle = (patch: Partial<{ fontSize: string; color: string; background: string; borderRadius: string; bold: boolean; italic: boolean; underline: boolean }>) =>
+  // ── Valeurs dérivées spécifiques au mode tailwind ──
+  // Index courant dans l'échelle : depuis la classe stockée, sinon depuis la
+  // taille calculée de l'élément (token le plus proche).
+  const twSizeCls = style.size ?? nearestSizeClass(sizePx);
+  const twSizeIdx = Math.max(0, TW_SIZE_SCALE.findIndex((s) => s.cls === twSizeCls));
+  const setTwSize = (idx: number) =>
+    setStyle({ size: TW_SIZE_SCALE[Math.min(TW_SIZE_SCALE.length - 1, Math.max(0, idx))].cls });
+  // Token couleur courant (sans préfixe) + hex d'aperçu via la palette complète.
+  const twTextToken = style.textColor?.replace(/^text-/, "");
+  const twBgToken = style.bg?.replace(/^bg-/, "");
+  const twTextHex = tokenToHex(twTextToken) ?? target.baseColor;
+  const twBgHex = tokenToHex(twBgToken) ?? target.baseBackground;
+
+  const setStyle = (patch: Partial<BlockStyle>) =>
     updateContent(styleKey(tId), "", serializeBlockStyle({ ...style, ...patch }));
 
   const keep = (fn: () => void) => (e: React.MouseEvent) => { e.preventDefault(); fn(); };
@@ -197,10 +228,20 @@ export function BlockFormatBar({ id, top, left, baseFontSize, baseColor }: Props
         <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary" title={tId}>sous-bloc</span>
       )}
 
-      {/* Font size (applies to current target) */}
-      <Button variant="ghost" size="icon-sm" onMouseDown={keep(() => setStyle({ fontSize: `${Math.max(8, sizePx - 1)}px` }))} title="Réduire">A−</Button>
-      <span className="w-9 text-center text-xs tabular-nums text-muted-foreground">{sizePx}px</span>
-      <Button variant="ghost" size="icon-sm" onMouseDown={keep(() => setStyle({ fontSize: `${sizePx + 1}px` }))} title="Agrandir">A+</Button>
+      {/* Font size (applies to current target). En tailwind mode : échelle text-*. */}
+      {tw ? (
+        <>
+          <Button variant="ghost" size="icon-sm" onMouseDown={keep(() => setTwSize(twSizeIdx - 1))} title="Réduire">A−</Button>
+          <span className="w-12 text-center text-xs tabular-nums text-muted-foreground">{twSizeCls.replace("text-", "")}</span>
+          <Button variant="ghost" size="icon-sm" onMouseDown={keep(() => setTwSize(twSizeIdx + 1))} title="Agrandir">A+</Button>
+        </>
+      ) : (
+        <>
+          <Button variant="ghost" size="icon-sm" onMouseDown={keep(() => setStyle({ fontSize: `${Math.max(8, sizePx - 1)}px` }))} title="Réduire">A−</Button>
+          <span className="w-9 text-center text-xs tabular-nums text-muted-foreground">{sizePx}px</span>
+          <Button variant="ghost" size="icon-sm" onMouseDown={keep(() => setStyle({ fontSize: `${sizePx + 1}px` }))} title="Agrandir">A+</Button>
+        </>
+      )}
 
       <Separator orientation="vertical" className="mx-1 h-5" />
 
@@ -208,7 +249,7 @@ export function BlockFormatBar({ id, top, left, baseFontSize, baseColor }: Props
       <Popover>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="icon-sm" title="Couleur du texte" onMouseDown={(e) => e.preventDefault()}>
-            <span className="flex h-4 w-4 items-center justify-center rounded-sm border text-[10px] font-bold" style={{ color }}>A</span>
+            <span className="flex h-4 w-4 items-center justify-center rounded-sm border text-[10px] font-bold" style={{ color: tw ? twTextHex : color }}>A</span>
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-56 space-y-3" onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -216,20 +257,26 @@ export function BlockFormatBar({ id, top, left, baseFontSize, baseColor }: Props
             <span className="text-sm font-semibold">Couleur {target.isSub ? "du sous-bloc" : "du texte"}</span>
             {isStyled && <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => removeChange(styleKey(tId))}>↺</Button>}
           </div>
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 shrink-0 rounded-md border" style={{ background: color }} />
-            <Input value={color} onChange={(e) => setStyle({ color: e.target.value })} className="h-8 font-mono text-xs" />
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-[11px] text-muted-foreground">Palette</Label>
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.map((c) => (
-                <button key={c} type="button" title={c} onClick={() => setStyle({ color: c })}
-                  className="h-6 w-6 rounded-full border transition-transform hover:scale-110"
-                  style={{ background: c }} />
-              ))}
-            </div>
-          </div>
+          {tw ? (
+            <ColorPicker value={twTextToken} onChange={(t) => setStyle({ textColor: `text-${t}` })} />
+          ) : (
+            <>
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 shrink-0 rounded-md border" style={{ background: color }} />
+                <Input value={color} onChange={(e) => setStyle({ color: e.target.value })} className="h-8 font-mono text-xs" />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-[11px] text-muted-foreground">Palette</Label>
+                <div className="flex flex-wrap gap-2 rounded-md border bg-muted/40 p-2">
+                  {PRESETS.map((c) => (
+                    <button key={c} type="button" title={c} onClick={() => setStyle({ color: c })}
+                      className="h-6 w-6 rounded-full border transition-transform hover:scale-110"
+                      style={{ background: c }} />
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </PopoverContent>
       </Popover>
 
@@ -238,43 +285,66 @@ export function BlockFormatBar({ id, top, left, baseFontSize, baseColor }: Props
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="ghost" size="icon-sm" title="Fond & bordure" onMouseDown={(e) => e.preventDefault()}>
-              <span className="h-4 w-4 border" style={{ background, borderRadius: radius || "3px" }} />
+              <span className="h-4 w-4 border" style={{ background: tw ? twBgHex : background, borderRadius: radius || "3px" }} />
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-60 space-y-3" onOpenAutoFocus={(e) => e.preventDefault()}>
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold">Fond & bordure</span>
-              {(style.background || style.borderRadius) && (
-                <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => setStyle({ background: undefined, borderRadius: undefined })}>↺</Button>
-              )}
+              {tw
+                ? (style.bg || style.radius) && (
+                    <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => setStyle({ bg: undefined, radius: undefined })}>↺</Button>
+                  )
+                : (style.background || style.borderRadius) && (
+                    <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => setStyle({ background: undefined, borderRadius: undefined })}>↺</Button>
+                  )}
             </div>
 
-            {/* Background */}
-            <div className="flex items-center gap-2">
-              <div className="h-8 w-8 shrink-0 rounded-md border" style={{ background }} />
-              <Input value={background} onChange={(e) => setStyle({ background: e.target.value })} className="h-8 font-mono text-xs" />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.map((c) => (
-                <button key={c} type="button" title={c} onClick={() => setStyle({ background: c })}
-                  className="h-6 w-6 rounded-full border transition-transform hover:scale-110"
-                  style={{ background: c }} />
-              ))}
-            </div>
+            {tw ? (
+              <>
+                {/* Background (classes bg-*) */}
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-muted-foreground">Fond</Label>
+                  <ColorPicker value={twBgToken} onChange={(t) => setStyle({ bg: `bg-${t}` })} />
+                </div>
 
-            {/* Border radius */}
-            <div className="space-y-1.5">
-              <Label className="text-[11px] text-muted-foreground">Arrondi des angles</Label>
-              <div className="flex items-center gap-1.5">
-                {RADII.map((r) => (
-                  <Button key={r} variant={radius === r ? "secondary" : "outline"} size="sm"
-                    className="h-7 flex-1 px-0 text-[11px]" onClick={() => setStyle({ borderRadius: r })}>
-                    {r === "9999px" ? "○" : parseInt(r, 10)}
-                  </Button>
-                ))}
-              </div>
-              <Input value={radius} placeholder="ex. 8px" onChange={(e) => setStyle({ borderRadius: e.target.value })} className="h-8 font-mono text-xs" />
-            </div>
+                {/* Border radius (classes rounded-* / rounded-<coin>-*) */}
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-muted-foreground">Arrondi des angles</Label>
+                  <CornerRadius
+                    corners={parseRadiusTw(style.radius)}
+                    onChange={(c) => setStyle({ radius: serializeRadiusTw(c) })}
+                    options={TW_RADIUS_STEPS.map((s, i) => ({ value: i, label: s.label, px: s.px }))}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Background */}
+                <div className="flex items-center gap-2">
+                  <div className="h-8 w-8 shrink-0 rounded-md border" style={{ background }} />
+                  <Input value={background} onChange={(e) => setStyle({ background: e.target.value })} className="h-8 font-mono text-xs" />
+                </div>
+                <div className="flex flex-wrap gap-2 rounded-md border bg-muted/40 p-2">
+                  {PRESETS.map((c) => (
+                    <button key={c} type="button" title={c} onClick={() => setStyle({ background: c })}
+                      className="h-6 w-6 rounded-full border transition-transform hover:scale-110"
+                      style={{ background: c }} />
+                  ))}
+                </div>
+
+                {/* Border radius (shorthand px par coin) */}
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] text-muted-foreground">Arrondi des angles</Label>
+                  <CornerRadius
+                    corners={parseRadiusPx(radius)}
+                    onChange={(c) => setStyle({ borderRadius: serializeRadiusPx(c) })}
+                    max={64}
+                    suffix="px"
+                  />
+                </div>
+              </>
+            )}
           </PopoverContent>
         </Popover>
       )}

@@ -1,54 +1,47 @@
 "use client";
 
-import { createContext, useCallback, useEffect, useState, type ReactNode } from "react";
-import { buildStyleSheet } from "./widgets/blockStyle";
+import { createContext, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { buildStyleSheet, blockStyleToClasses, parseBlockStyle } from "./widgets/blockStyle";
+import { cn } from "./lib/utils";
 
 const STYLE_ID = "content-editor-next-styles";
 
+// Surbrillance des éléments éditables : UNIQUEMENT via `outline`. Aucun
+// background / box-shadow / border-radius / animation — sinon on masque le
+// style RÉEL de l'élément et les modifications en cours (couleur de fond,
+// arrondi, etc.). L'état est exprimé seulement par la couleur, le style
+// (dashed/solid) et l'épaisseur de l'outline (qui n'affecte pas le layout).
 const EDIT_MODE_CSS = `
-@keyframes cen-pulse {
-  0%,100% { outline-color: color-mix(in srgb, var(--cen-c) 35%, transparent); }
-  50%     { outline-color: color-mix(in srgb, var(--cen-c) 90%, transparent); }
-}
 [data-edit-mode] [data-editable-id] {
-  --cen-c: #3b82f6;            /* text = blue (default) */
+  --cen-c: #3b82f6;            /* text = bleu (défaut) */
   outline: 2px dashed var(--cen-c);
   outline-offset: 2px;
-  border-radius: 3px;
   cursor: pointer;
-  animation: cen-pulse 2s ease-in-out infinite;
-  transition: outline-offset .12s ease;
+  transition: outline-width .1s ease, outline-offset .1s ease;
 }
-[data-edit-mode] [data-editable-widget="text"]   { --cen-c: #3b82f6; }  /* blue   */
-[data-edit-mode] [data-editable-widget="number"] { --cen-c: #64748b; }  /* gray   */
-[data-edit-mode] [data-editable-widget="image"]  { --cen-c: #22c55e; }  /* green  */
-[data-edit-mode] [data-editable-widget="color"]  { --cen-c: #8b5cf6; }  /* violet */
-[data-edit-mode] [data-editable-widget="list"]   { --cen-c: #f59e0b; }  /* amber  */
-[data-edit-mode] [data-editable-widget="container"] { --cen-c: #14b8a6; }  /* teal */
+/* Couleur de l'outline selon le type de widget */
+[data-edit-mode] [data-editable-widget="text"]      { --cen-c: #3b82f6; }  /* bleu   */
+[data-edit-mode] [data-editable-widget="number"]    { --cen-c: #64748b; }  /* gris   */
+[data-edit-mode] [data-editable-widget="image"]     { --cen-c: #22c55e; }  /* vert   */
+[data-edit-mode] [data-editable-widget="color"]     { --cen-c: #8b5cf6; }  /* violet */
+[data-edit-mode] [data-editable-widget="list"]      { --cen-c: #f59e0b; }  /* ambre  */
+[data-edit-mode] [data-editable-widget="container"] { --cen-c: #14b8a6; }  /* teal   */
+/* Survol : trait plein, légèrement détaché */
 [data-edit-mode] [data-editable-id]:hover {
   outline-style: solid;
   outline-offset: 3px;
-  animation: none;
 }
+/* En cours d'édition : trait plein plus épais */
 [data-edit-mode] [data-editable-id][data-editing="true"] {
   outline-style: solid;
-  animation: none;
+  outline-width: 3px;
 }
-/* The precise block under the cursor (parent OR sub) — clearly highlighted so
-   the user knows exactly what is being edited. */
+/* Bloc précis sous le curseur (sélectionné, parent OU sous-bloc) : trait plein
+   le plus épais — repère sans masquer le contenu. */
 [data-edit-mode] [data-editable-active="true"] {
-  outline: 2px solid var(--cen-c);
+  outline-style: solid;
+  outline-width: 4px;
   outline-offset: 2px;
-  background: color-mix(in srgb, var(--cen-c) 12%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--cen-c) 18%, transparent);
-  border-radius: 3px;
-  animation: none;
-}
-/* When the PARENT is active, its sub-blocks get a white background to show they
-   are NOT part of the current selection. */
-[data-edit-mode] [data-editable-active="true"] [data-editable-id]:not([data-editable-active="true"]) {
-  background: #fff;
-  border-radius: 3px;
 }
 `;
 import type {
@@ -94,21 +87,55 @@ export function EditableProvider({ config, children }: EditableProviderProps) {
     return () => document.documentElement.removeAttribute("data-edit-mode");
   }, [isEditMode]);
 
-  // Live preview of block style changes (font-size / color) via injected CSS
+  // Aperçu live des modifications de style.
+  // - styleMode "css"/"both" (v1) : feuille de style injectée (font-size / couleur…).
+  // - styleMode "tailwind" : on applique des CLASSES utilitaires directement au
+  //   DOM (le CSS généré interpréterait mal des tokens de classe). Concerne le
+  //   dom mode (top-level + sous-blocs) ET les sous-blocs en tree mode — le
+  //   top-level en tree mode est géré par React dans TextWidget.
+  const twAppliedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     const DYN_ID = "content-editor-next-dynamic-styles";
+    const styleMap: Record<string, string> = {};
+    changes.forEach((c) => {
+      if (c.id.startsWith("style:")) styleMap[c.id.slice("style:".length)] = c.newValue;
+    });
+
+    if (config.styleMode === "tailwind") {
+      const dyn = document.getElementById(DYN_ID);
+      if (dyn) dyn.textContent = ""; // pas de CSS injecté en tailwind mode
+      const isDom = config.mode === "dom";
+      const next = new Set<string>();
+      for (const [id, raw] of Object.entries(styleMap)) {
+        const el = document.querySelector<HTMLElement>(`[data-editable-id="${CSS.escape(id)}"]`);
+        if (!el) continue;
+        const isSub = el.hasAttribute("data-editable-parent");
+        if (!isDom && !isSub) continue; // tree mode : top-level géré par React
+        if (el.dataset.cenTwBase == null) el.dataset.cenTwBase = el.getAttribute("class") ?? "";
+        el.className = cn(el.dataset.cenTwBase, blockStyleToClasses(parseBlockStyle(raw)));
+        next.add(id);
+      }
+      // Restaure les éléments qui ne sont plus stylés (record retiré / reset).
+      twAppliedRef.current.forEach((id) => {
+        if (next.has(id)) return;
+        const el = document.querySelector<HTMLElement>(`[data-editable-id="${CSS.escape(id)}"]`);
+        if (el && el.dataset.cenTwBase != null) {
+          el.className = el.dataset.cenTwBase;
+          delete el.dataset.cenTwBase;
+        }
+      });
+      twAppliedRef.current = next;
+      return;
+    }
+
     let el = document.getElementById(DYN_ID) as HTMLStyleElement | null;
     if (!el) {
       el = document.createElement("style");
       el.id = DYN_ID;
       document.head.appendChild(el);
     }
-    const styleMap: Record<string, string> = {};
-    changes.forEach((c) => {
-      if (c.id.startsWith("style:")) styleMap[c.id.slice("style:".length)] = c.newValue;
-    });
     el.textContent = buildStyleSheet(styleMap);
-  }, [changes]);
+  }, [changes, config.styleMode, config.mode]);
 
   const updateContent = useCallback(
     (id: string, oldValue: string, newValue: string) => {

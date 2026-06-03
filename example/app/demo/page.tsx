@@ -45,6 +45,7 @@ export default async function DemoPage() {
         tags={["h1", "h2", "h3", "p", "button"]}
         requireExplicitId
         saveEndpoint="/api/edit/save"
+        styleMode="tailwind"
       >
         <DemoContent content={content} />
       </WrapperEdition>

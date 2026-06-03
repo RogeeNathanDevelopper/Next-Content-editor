@@ -46,6 +46,9 @@ export function DomEditController({
   const [bar, setBar] = useState<{ id: string; top: number; left: number; fontSize: string; color: string } | null>(null);
   const activeRef = useRef<HTMLElement | null>(null);
   const originalRef = useRef<string>("");
+  // Handler keydown actif sur l'élément en cours d'édition (neutralise
+  // l'activation Espace/Entrée des boutons) — retiré à l'arrêt de l'édition.
+  const keyHandlerRef = useRef<((e: KeyboardEvent) => void) | null>(null);
 
   // Réf vers les changements courants (lecture au moment du bind, sans refaire
   // tourner l'effet de scan à chaque frappe).
@@ -67,6 +70,10 @@ export function DomEditController({
   const stopEditing = useCallback((el: HTMLElement) => {
     el.removeAttribute("data-editing");
     el.contentEditable = "false";
+    if (keyHandlerRef.current) {
+      el.removeEventListener("keydown", keyHandlerRef.current);
+      keyHandlerRef.current = null;
+    }
   }, []);
 
   const commit = useCallback(() => {
@@ -88,6 +95,25 @@ export function DomEditController({
       originalRef.current = el.innerHTML;
       el.setAttribute("data-editing", "true");
       el.contentEditable = "true";
+
+      // Sur un <button> (ou role="button"), Espace/Entrée déclenchent
+      // l'activation native (un clic) AVANT toute saisie → l'espace n'est jamais
+      // inséré. On neutralise : Espace insère un vrai espace, Entrée valide.
+      const buttonLike = el.tagName === "BUTTON" || el.getAttribute("role") === "button";
+      if (buttonLike) {
+        const onKeyDown = (e: KeyboardEvent) => {
+          if (e.key === " " || e.key === "Spacebar") {
+            e.preventDefault();
+            document.execCommand("insertText", false, " ");
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          }
+        };
+        el.addEventListener("keydown", onKeyDown);
+        keyHandlerRef.current = onKeyDown;
+      }
+
       el.focus();
       const sel = window.getSelection();
       const range = document.createRange();
