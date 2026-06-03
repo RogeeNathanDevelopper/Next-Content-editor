@@ -1,6 +1,6 @@
 // Pure, client-safe types & helpers (NO fs imports).
 // Safe to import from both Client and Server Components.
-import type React from "react";
+import React from "react";
 // twMerge directement (util pur, server-safe) — surtout PAS `cn` depuis le
 // barrel "use client" de la lib, qui deviendrait une référence client et ne
 // pourrait pas s'exécuter au rendu serveur.
@@ -72,4 +72,59 @@ export function richProps(
 export function bindRich(content: ContentMap) {
   return (id: string, baseClassName?: string, baseStyle?: React.CSSProperties) =>
     richProps(content, id, baseStyle, baseClassName);
+}
+
+export interface EditableTagProps {
+  /** Balise rendue (ex. "h1", "p", "button"). */
+  as: React.ElementType;
+  id: string;
+  className?: string;
+  style?: React.CSSProperties;
+  /** Contenu PAR DÉFAUT, défini directement dans la balise. */
+  children?: React.ReactNode;
+}
+
+// Wrapper d'un tag éditable. Le défaut est écrit dans la balise (children) :
+//   <E as="h1" id="hero-title" className="…">Mon titre par défaut</E>
+// Règle d'affichage :
+//   • valeur sauvegardée pour cet id → elle PRIME et est injectée en HTML
+//     (le visiteur sans JS la voit au rendu serveur) ;
+//   • sinon → les children servent de défaut.
+// On ne pose JAMAIS children ET dangerouslySetInnerHTML en même temps : c'est
+// ce que `richProps` (spread) ne pouvait pas faire, d'où l'ancien DEFAULT_CONTENT.
+export function editableTag(content: ContentMap, { as, id, className, style, children }: EditableTagProps) {
+  const override = blockStyleFor(content, id);
+  const merged = twMerge(`${className ?? ""} ${tailwindClassesFor(content, id)}`).trim();
+  const base: Record<string, unknown> = { "data-editable-id": id, style: { ...style, ...override } };
+  if (merged) base.className = merged;
+  const saved = content[id];
+  return saved != null
+    ? React.createElement(as, { ...base, dangerouslySetInnerHTML: { __html: saved } })
+    : React.createElement(as, base, children);
+}
+
+// Balises disponibles comme variantes `Edit.<tag>`.
+const EDIT_TAGS = [
+  "h1", "h2", "h3", "h4", "h5", "h6",
+  "p", "span", "a", "button", "div", "li", "blockquote", "label", "strong",
+] as const;
+type EditTag = (typeof EDIT_TAGS)[number];
+
+// Props d'une variante : tout sauf `as` (fixé par la variante).
+export type EditVariantProps = Omit<EditableTagProps, "as">;
+export type EditComponents = Record<EditTag, React.FC<EditVariantProps>>;
+
+// Lie `content` une fois et renvoie un namespace de variantes par balise.
+// Le défaut s'écrit dans la balise (children) :
+//   const Edit = bindEdit(content);
+//   <Edit.h1 id="hero-title" className="…">Titre par défaut</Edit.h1>
+//   <Edit.button id="cta" className="…">Action</Edit.button>
+export function bindEdit(content: ContentMap): EditComponents {
+  const out = {} as EditComponents;
+  for (const tag of EDIT_TAGS) {
+    const Variant: React.FC<EditVariantProps> = (props) => editableTag(content, { ...props, as: tag });
+    Variant.displayName = `Edit.${tag}`;
+    out[tag] = Variant;
+  }
+  return out;
 }
